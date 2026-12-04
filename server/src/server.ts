@@ -20,34 +20,49 @@ type Vote = {
     choice: string;
 };
 
+type RoomJoinResponseSentToParticipant = { ok: true; room: string } | { ok: false; error: string };
+
+const AVAILABLE_CONFERENCE_ROOMS = ["room1", "room2", "room3"];
+
 const app = express();
 
 const PORT = Number(process.env.PORT) || 4000;
 
-const server = app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+const httpServer = app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
 
-const io = new Server(server, { cors: { origin: "*" } });
+const io = new Server(httpServer, { cors: { origin: "*" } });
 
-// Participants connectés, par id de socket.
 const connectedParticipantsBySocketId = new Map<string, Participant>();
 
-const isPseudoAlreadyTakenByConnectedParticipant = (pseudo: string) => [...connectedParticipantsBySocketId.values()].some((participant) => participant.pseudo === pseudo);
+const isPseudoAlreadyTakenByConnectedParticipant = (pseudoToCheck: string) => [...connectedParticipantsBySocketId.values()].some((connectedParticipant) => connectedParticipant.pseudo === pseudoToCheck);
 
-// F1 : pseudo obligatoire, non vide, et pas déjà pris par un connecté.
+// F1 : pseudo refusé si absent, vide ou déjà pris
 io.use((socket, next) => {
-    const pseudo: unknown = socket.handshake.auth.pseudo;
-    if (typeof pseudo !== "string" || pseudo.trim() === "") return next(new Error("Pseudo manquant ou vide"));
-    if (isPseudoAlreadyTakenByConnectedParticipant(pseudo.trim())) return next(new Error("Pseudo déjà pris"));
+    const pseudoSentAtConnection: unknown = socket.handshake.auth.pseudo;
+    if (typeof pseudoSentAtConnection !== "string" || pseudoSentAtConnection.trim() === "") return next(new Error("Pseudo manquant ou vide"));
+    if (isPseudoAlreadyTakenByConnectedParticipant(pseudoSentAtConnection.trim())) return next(new Error("Pseudo déjà pris"));
     next();
 });
 
 io.on("connection", (socket) => {
-    const pseudo = String(socket.handshake.auth.pseudo).trim();
-    connectedParticipantsBySocketId.set(socket.id, { pseudo, room: null });
-    console.log("Connecté :", pseudo);
+    const connectedPseudo = String(socket.handshake.auth.pseudo).trim();
+    connectedParticipantsBySocketId.set(socket.id, { pseudo: connectedPseudo, room: null });
+    console.log("Connected:", connectedPseudo);
+
+    // F2 : le serveur quitte l'ancienne salle avant de rejoindre la nouvelle
+    socket.on("room:join", (requestedRoom: unknown, replyToParticipant: (response: RoomJoinResponseSentToParticipant) => void) => {
+        if (typeof replyToParticipant !== "function") return;
+        const connectedParticipant = connectedParticipantsBySocketId.get(socket.id);
+        if (!connectedParticipant) return;
+        if (typeof requestedRoom !== "string" || !AVAILABLE_CONFERENCE_ROOMS.includes(requestedRoom)) return replyToParticipant({ ok: false, error: "Salle inconnue" });
+        if (connectedParticipant.room !== null) socket.leave(connectedParticipant.room);
+        socket.join(requestedRoom);
+        connectedParticipant.room = requestedRoom;
+        replyToParticipant({ ok: true, room: requestedRoom });
+    });
 
     socket.on("disconnect", () => {
         connectedParticipantsBySocketId.delete(socket.id);
-        console.log("Parti :", pseudo);
+        console.log("Disconnected:", connectedPseudo);
     });
 });

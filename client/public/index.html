@@ -5,31 +5,49 @@
     <title>Sondages - participant</title>
 </head>
 <body>
-    <h1>Sondages <small id="status">non connecté</small></h1>
+    <h1>Sondages <small id="connectionStatusText">non connecté</small></h1>
 
-    <form id="login">
-        <input id="pseudo" placeholder="pseudo" autocomplete="off">
+    <form id="pseudoLoginForm">
+        <input id="pseudoInput" placeholder="pseudo" autocomplete="off">
         <button type="submit">Se connecter</button>
     </form>
 
+    <div id="conferenceRoomsSection" hidden>
+        <h2>Salles <small>(courante : <span id="currentRoomText">aucune</span>)</small></h2>
+        <button data-room="room1">Salle 1</button>
+        <button data-room="room2">Salle 2</button>
+        <button data-room="room3">Salle 3</button>
+        <p id="roomJoinErrorText"></p>
+    </div>
+
 <script src="http://localhost:4000/socket.io/socket.io.js"></script>
 <script>
-    const SERVER_URL = 'http://localhost:4000';
-    const status = document.getElementById('status');
-    const loginForm = document.getElementById('login');
-    const pseudoInput = document.getElementById('pseudo');
+    const SOCKET_SERVER_URL = 'http://localhost:4000';
+    const connectionStatusText = document.getElementById('connectionStatusText');
+    const pseudoLoginForm = document.getElementById('pseudoLoginForm');
+    const pseudoInput = document.getElementById('pseudoInput');
+    const conferenceRoomsSection = document.getElementById('conferenceRoomsSection');
+    const currentRoomText = document.getElementById('currentRoomText');
+    const roomJoinErrorText = document.getElementById('roomJoinErrorText');
 
-    let socket = null;
+    let participantSocket = null;
 
-    loginForm.addEventListener('submit', (e) => {
-        e.preventDefault();
-        // Nouvel essai : on ferme l'ancien socket s'il existe.
-        socket?.disconnect();
-        socket = io(SERVER_URL, { auth: { pseudo: pseudoInput.value } });
-        socket.on('connect', () => { status.textContent = `connecté (${pseudoInput.value.trim()})`; loginForm.hidden = true; });
-        socket.on('disconnect', () => { status.textContent = 'déconnecté'; loginForm.hidden = false; });
-        // Refus du middleware : err.message = la raison.
-        socket.on('connect_error', (err) => { status.textContent = `refusé : ${err.message}`; loginForm.hidden = false; });
+    document.querySelectorAll('[data-room]').forEach((roomButton) => roomButton.addEventListener('click', () => {
+        participantSocket?.emit('room:join', roomButton.dataset.room, (roomJoinResponse) => {
+            if (!roomJoinResponse.ok) { roomJoinErrorText.textContent = roomJoinResponse.error; return; }
+            roomJoinErrorText.textContent = '';
+            currentRoomText.textContent = roomButton.textContent;
+        });
+    }));
+
+    pseudoLoginForm.addEventListener('submit', (submitEvent) => {
+        submitEvent.preventDefault();
+        participantSocket?.disconnect();
+        participantSocket = io(SOCKET_SERVER_URL, { auth: { pseudo: pseudoInput.value } });
+        participantSocket.on('connect', () => { connectionStatusText.textContent = `connecté (${pseudoInput.value.trim()})`; pseudoLoginForm.hidden = true; conferenceRoomsSection.hidden = false; currentRoomText.textContent = 'aucune'; });
+        participantSocket.on('disconnect', () => { connectionStatusText.textContent = 'déconnecté'; pseudoLoginForm.hidden = false; conferenceRoomsSection.hidden = true; });
+        // Refus du middleware : la raison est dans connectionError.message
+        participantSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; pseudoLoginForm.hidden = false; conferenceRoomsSection.hidden = true; });
     });
 </script>
 </body>
