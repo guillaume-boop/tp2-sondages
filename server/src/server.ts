@@ -26,6 +26,8 @@ type PollOpenResponseSentToModerator = { ok: true; poll: Poll } | { ok: false; e
 
 type PollCloseResponseSentToModerator = { ok: true } | { ok: false; error: string };
 
+type VoteResponseSentToParticipant = { ok: true } | { ok: false; error: string };
+
 const AVAILABLE_CONFERENCE_ROOMS = ["room1", "room2", "room3"];
 
 const app = express();
@@ -53,6 +55,8 @@ const findOpenPollInRoom = (room: string) => allPolls.find((poll) => poll.room =
 const allVotes: Vote[] = [];
 
 const getVoteCountPerChoiceOfPoll = (poll: Poll) => poll.choices.map((choice) => ({ choice, voteCount: allVotes.filter((vote) => vote.pollId === poll.id && vote.choice === choice).length }));
+
+const hasPseudoAlreadyVotedInPoll = (pseudo: string, poll: Poll) => allVotes.some((vote) => vote.pollId === poll.id && vote.pseudo === pseudo);
 
 const buildPollWithCurrentVoteCounts = (poll: Poll) => ({ poll, voteCountPerChoice: getVoteCountPerChoiceOfPoll(poll) });
 
@@ -87,6 +91,21 @@ io.on("connection", (socket) => {
         if (previousRoom === null || previousRoom === requestedRoom) return;
         socket.leave(previousRoom);
         sendPresentPseudosToEveryoneInRoom(previousRoom);
+    });
+
+    socket.on("poll:vote", (voteRequest: unknown, replyToParticipant: (response: VoteResponseSentToParticipant) => void) => {
+        if (typeof replyToParticipant !== "function") return;
+        const votingParticipant = connectedParticipantsBySocketId.get(socket.id);
+        if (!votingParticipant) return;
+        const { pollId, choice } = (voteRequest ?? {}) as { pollId?: unknown; choice?: unknown };
+        const pollToVoteIn = allPolls.find((poll) => poll.id === pollId);
+        if (!pollToVoteIn) return replyToParticipant({ ok: false, error: "Sondage inconnu" });
+        if (!pollToVoteIn.open) return replyToParticipant({ ok: false, error: "Sondage clos" });
+        if (typeof choice !== "string" || !pollToVoteIn.choices.includes(choice)) return replyToParticipant({ ok: false, error: "Choix inconnu" });
+        if (votingParticipant.room !== pollToVoteIn.room) return replyToParticipant({ ok: false, error: "Vous n'êtes pas dans la salle de ce sondage" });
+        if (hasPseudoAlreadyVotedInPoll(votingParticipant.pseudo, pollToVoteIn)) return replyToParticipant({ ok: false, error: "Vous avez déjà voté" });
+        allVotes.push({ pollId: pollToVoteIn.id, pseudo: votingParticipant.pseudo, choice });
+        replyToParticipant({ ok: true });
     });
 
     socket.on("disconnect", () => {

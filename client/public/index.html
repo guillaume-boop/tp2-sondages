@@ -25,6 +25,7 @@
         <h2>Sondage</h2>
         <p id="pollQuestionText">aucun sondage</p>
         <ul id="pollResultsList"></ul>
+        <p id="voteResultText"></p>
     </div>
 
 <script src="http://localhost:4000/socket.io/socket.io.js"></script>
@@ -39,6 +40,7 @@
     const presentParticipantsList = document.getElementById('presentParticipantsList');
     const pollQuestionText = document.getElementById('pollQuestionText');
     const pollResultsList = document.getElementById('pollResultsList');
+    const voteResultText = document.getElementById('voteResultText');
 
     let participantSocket = null;
 
@@ -54,6 +56,14 @@
     const clearDisplayedPoll = () => {
         pollQuestionText.textContent = 'aucun sondage';
         pollResultsList.textContent = '';
+        voteResultText.textContent = '';
+    };
+
+    const sendVoteForChoice = (pollId, choice) => {
+        participantSocket?.emit('poll:vote', { pollId, choice }, (voteResponse) => {
+            if (!voteResponse.ok) { voteResultText.textContent = `refusé : ${voteResponse.error}`; return; }
+            voteResultText.textContent = 'vote accepté';
+        });
     };
 
     const displayPollWithVoteCounts = (pollStatusLabel, { poll, voteCountPerChoice }) => {
@@ -61,8 +71,13 @@
         pollResultsList.textContent = '';
         voteCountPerChoice.forEach(({ choice, voteCount }) => {
             const pollResultListItem = document.createElement('li');
-            pollResultListItem.textContent = `${choice} : ${voteCount}`;
+            pollResultListItem.textContent = `${choice} : ${voteCount} `;
             pollResultsList.appendChild(pollResultListItem);
+            if (!poll.open) return;
+            const voteButton = document.createElement('button');
+            voteButton.textContent = 'Voter';
+            voteButton.addEventListener('click', () => sendVoteForChoice(poll.id, choice));
+            pollResultListItem.appendChild(voteButton);
         });
     };
 
@@ -84,7 +99,7 @@
         // Middleware check
         participantSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; pseudoLoginForm.hidden = false; conferenceRoomsSection.hidden = true; });
         participantSocket.on('room:participants', displayPresentPseudos);
-        participantSocket.on('poll:opened', (pollWithVoteCounts) => displayPollWithVoteCounts('Sondage en cours', pollWithVoteCounts));
+        participantSocket.on('poll:opened', (pollWithVoteCounts) => { voteResultText.textContent = ''; displayPollWithVoteCounts('Sondage en cours', pollWithVoteCounts); });
         participantSocket.on('poll:closed', (pollWithVoteCounts) => displayPollWithVoteCounts('Résultats finaux', pollWithVoteCounts));
     });
 </script>
