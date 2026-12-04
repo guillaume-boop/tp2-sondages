@@ -21,6 +21,10 @@
 
         <h2>Présents dans la salle</h2>
         <ul id="presentParticipantsList"></ul>
+
+        <h2>Sondage</h2>
+        <p id="pollQuestionText">aucun sondage</p>
+        <ul id="pollResultsList"></ul>
     </div>
 
 <script src="http://localhost:4000/socket.io/socket.io.js"></script>
@@ -33,6 +37,8 @@
     const currentRoomText = document.getElementById('currentRoomText');
     const roomJoinErrorText = document.getElementById('roomJoinErrorText');
     const presentParticipantsList = document.getElementById('presentParticipantsList');
+    const pollQuestionText = document.getElementById('pollQuestionText');
+    const pollResultsList = document.getElementById('pollResultsList');
 
     let participantSocket = null;
 
@@ -45,11 +51,27 @@
         });
     };
 
+    const clearDisplayedPoll = () => {
+        pollQuestionText.textContent = 'aucun sondage';
+        pollResultsList.textContent = '';
+    };
+
+    const displayFinalPollResults = ({ poll, voteCountPerChoice }) => {
+        pollQuestionText.textContent = `Résultats finaux : ${poll.question}`;
+        pollResultsList.textContent = '';
+        voteCountPerChoice.forEach(({ choice, voteCount }) => {
+            const pollResultListItem = document.createElement('li');
+            pollResultListItem.textContent = `${choice} : ${voteCount}`;
+            pollResultsList.appendChild(pollResultListItem);
+        });
+    };
+
     document.querySelectorAll('[data-room]').forEach((roomButton) => roomButton.addEventListener('click', () => {
         participantSocket?.emit('room:join', roomButton.dataset.room, (roomJoinResponse) => {
             if (!roomJoinResponse.ok) { roomJoinErrorText.textContent = roomJoinResponse.error; return; }
             roomJoinErrorText.textContent = '';
             currentRoomText.textContent = roomButton.textContent;
+            clearDisplayedPoll();
         });
     }));
 
@@ -57,11 +79,12 @@
         submitEvent.preventDefault();
         participantSocket?.disconnect();
         participantSocket = io(SOCKET_SERVER_URL, { auth: { pseudo: pseudoInput.value } });
-        participantSocket.on('connect', () => { connectionStatusText.textContent = `connecté (${pseudoInput.value.trim()})`; pseudoLoginForm.hidden = true; conferenceRoomsSection.hidden = false; currentRoomText.textContent = 'aucune'; displayPresentPseudos([]); });
+        participantSocket.on('connect', () => { connectionStatusText.textContent = `connecté (${pseudoInput.value.trim()})`; pseudoLoginForm.hidden = true; conferenceRoomsSection.hidden = false; currentRoomText.textContent = 'aucune'; displayPresentPseudos([]); clearDisplayedPoll(); });
         participantSocket.on('disconnect', () => { connectionStatusText.textContent = 'déconnecté'; pseudoLoginForm.hidden = false; conferenceRoomsSection.hidden = true; });
         // Middleware check
         participantSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; pseudoLoginForm.hidden = false; conferenceRoomsSection.hidden = true; });
         participantSocket.on('room:participants', displayPresentPseudos);
+        participantSocket.on('poll:closed', displayFinalPollResults);
     });
 </script>
 </body>

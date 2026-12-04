@@ -24,6 +24,8 @@ type RoomJoinResponseSentToParticipant = { ok: true; room: string } | { ok: fals
 
 type PollOpenResponseSentToModerator = { ok: true; poll: Poll } | { ok: false; error: string };
 
+type PollCloseResponseSentToModerator = { ok: true } | { ok: false; error: string };
+
 const AVAILABLE_CONFERENCE_ROOMS = ["room1", "room2", "room3"];
 
 const app = express();
@@ -47,6 +49,10 @@ const allPolls: Poll[] = [];
 let nextPollId = 1;
 
 const findOpenPollInRoom = (room: string) => allPolls.find((poll) => poll.room === room && poll.open);
+
+const allVotes: Vote[] = [];
+
+const getVoteCountPerChoiceOfPoll = (poll: Poll) => poll.choices.map((choice) => ({ choice, voteCount: allVotes.filter((vote) => vote.pollId === poll.id && vote.choice === choice).length }));
 
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
@@ -112,5 +118,16 @@ moderatorNamespace.on("connection", (socket) => {
         allPolls.push(openedPoll);
         replyToModerator({ ok: true, poll: openedPoll });
     });
+
+    socket.on("poll:close", (room: unknown, replyToModerator: (response: PollCloseResponseSentToModerator) => void) => {
+        if (typeof replyToModerator !== "function") return;
+        if (typeof room !== "string" || !AVAILABLE_CONFERENCE_ROOMS.includes(room)) return replyToModerator({ ok: false, error: "Salle inconnue" });
+        const pollToClose = findOpenPollInRoom(room);
+        if (!pollToClose) return replyToModerator({ ok: false, error: "Aucun sondage ouvert dans cette salle" });
+        pollToClose.open = false;
+        replyToModerator({ ok: true });
+        io.to(room).emit("poll:closed", { poll: pollToClose, voteCountPerChoice: getVoteCountPerChoiceOfPoll(pollToClose) });
+    });
+
     socket.on("disconnect", () => console.log("Moderator disconnected:", socket.id));
 });

@@ -28,6 +28,17 @@
             <button type="submit">Ouvrir</button>
         </form>
         <p id="pollOpenResultText"></p>
+
+        <h2>Clore un sondage</h2>
+        <form id="pollCloseForm">
+            <select id="pollCloseRoomSelect">
+                <option value="room1">Salle 1</option>
+                <option value="room2">Salle 2</option>
+                <option value="room3">Salle 3</option>
+            </select>
+            <button type="submit">Clore</button>
+        </form>
+        <p id="pollCloseResultText"></p>
     </div>
 
 <script src="http://localhost:4000/socket.io/socket.io.js"></script>
@@ -42,6 +53,9 @@
     const pollQuestionInput = document.getElementById('pollQuestionInput');
     const pollChoiceInputs = document.querySelectorAll('.pollChoiceInput');
     const pollOpenResultText = document.getElementById('pollOpenResultText');
+    const pollCloseForm = document.getElementById('pollCloseForm');
+    const pollCloseRoomSelect = document.getElementById('pollCloseRoomSelect');
+    const pollCloseResultText = document.getElementById('pollCloseResultText');
 
     let moderatorSocket = null;
 
@@ -52,6 +66,14 @@
         moderatorSocket?.emit('poll:open', pollOpenRequest, (pollOpenResponse) => {
             if (!pollOpenResponse.ok) { pollOpenResultText.textContent = `refusé : ${pollOpenResponse.error}`; return; }
             pollOpenResultText.textContent = `sondage ouvert dans ${pollRoomSelect.selectedOptions[0].textContent} : ${pollOpenResponse.poll.question}`;
+        });
+    });
+
+    pollCloseForm.addEventListener('submit', (submitEvent) => {
+        submitEvent.preventDefault();
+        moderatorSocket?.emit('poll:close', pollCloseRoomSelect.value, (pollCloseResponse) => {
+            if (!pollCloseResponse.ok) { pollCloseResultText.textContent = `refusé : ${pollCloseResponse.error}`; return; }
+            pollCloseResultText.textContent = `sondage clos dans ${pollCloseRoomSelect.selectedOptions[0].textContent}`;
         });
     });
 
