@@ -36,6 +36,10 @@ const connectedParticipantsBySocketId = new Map<string, Participant>();
 
 const isPseudoAlreadyTakenByConnectedParticipant = (pseudoToCheck: string) => [...connectedParticipantsBySocketId.values()].some((connectedParticipant) => connectedParticipant.pseudo === pseudoToCheck);
 
+const getPseudosOfParticipantsPresentInRoom = (room: string) => [...connectedParticipantsBySocketId.values()].filter((connectedParticipant) => connectedParticipant.room === room).map((connectedParticipant) => connectedParticipant.pseudo);
+
+const sendPresentPseudosToEveryoneInRoom = (room: string) => io.to(room).emit("room:participants", getPseudosOfParticipantsPresentInRoom(room));
+
 // F1 : pseudo refusé si absent, vide ou déjà pris
 io.use((socket, next) => {
     const pseudoSentAtConnection: unknown = socket.handshake.auth.pseudo;
@@ -55,14 +59,21 @@ io.on("connection", (socket) => {
         const connectedParticipant = connectedParticipantsBySocketId.get(socket.id);
         if (!connectedParticipant) return;
         if (typeof requestedRoom !== "string" || !AVAILABLE_CONFERENCE_ROOMS.includes(requestedRoom)) return replyToParticipant({ ok: false, error: "Salle inconnue" });
-        if (connectedParticipant.room !== null) socket.leave(connectedParticipant.room);
-        socket.join(requestedRoom);
+        const previousRoom = connectedParticipant.room;
         connectedParticipant.room = requestedRoom;
+        socket.join(requestedRoom);
         replyToParticipant({ ok: true, room: requestedRoom });
+        sendPresentPseudosToEveryoneInRoom(requestedRoom);
+        if (previousRoom === null || previousRoom === requestedRoom) return;
+        socket.leave(previousRoom);
+        sendPresentPseudosToEveryoneInRoom(previousRoom);
     });
 
     socket.on("disconnect", () => {
+        const disconnectedParticipant = connectedParticipantsBySocketId.get(socket.id);
         connectedParticipantsBySocketId.delete(socket.id);
         console.log("Disconnected:", connectedPseudo);
+        if (!disconnectedParticipant || disconnectedParticipant.room === null) return;
+        sendPresentPseudosToEveryoneInRoom(disconnectedParticipant.room);
     });
 });
