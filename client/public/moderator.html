@@ -39,6 +39,9 @@
             <button type="submit">Clore</button>
         </form>
         <p id="pollCloseResultText"></p>
+
+        <h2>Résultats en direct</h2>
+        <ul id="liveResultsList"></ul>
     </div>
 
 <script src="http://localhost:4000/socket.io/socket.io.js"></script>
@@ -56,6 +59,7 @@
     const pollCloseForm = document.getElementById('pollCloseForm');
     const pollCloseRoomSelect = document.getElementById('pollCloseRoomSelect');
     const pollCloseResultText = document.getElementById('pollCloseResultText');
+    const liveResultsList = document.getElementById('liveResultsList');
 
     let moderatorSocket = null;
 
@@ -77,6 +81,16 @@
         });
     });
 
+    const getRoomDisplayName = (room) => pollRoomSelect.querySelector(`option[value="${room}"]`).textContent;
+
+    const displayLiveResultsOfPoll = ({ poll, voteCountPerChoice }) => {
+        const liveResultsListItemId = `liveResultsOfPoll${poll.id}`;
+        const liveResultsListItem = document.getElementById(liveResultsListItemId) ?? liveResultsList.appendChild(document.createElement('li'));
+        liveResultsListItem.id = liveResultsListItemId;
+        const voteCountsText = voteCountPerChoice.map(({ choice, voteCount }) => `${choice} : ${voteCount}`).join(', ');
+        liveResultsListItem.textContent = `${getRoomDisplayName(poll.room)} - ${poll.question} -> ${voteCountsText}`;
+    };
+
     moderatorLoginForm.addEventListener('submit', (submitEvent) => {
         submitEvent.preventDefault();
         moderatorSocket?.disconnect();
@@ -85,6 +99,7 @@
         moderatorSocket.on('disconnect', () => { connectionStatusText.textContent = 'déconnecté'; moderatorLoginForm.hidden = false; pollManagementSection.hidden = true; });
         // Middleware check
         moderatorSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; moderatorLoginForm.hidden = false; pollManagementSection.hidden = true; });
+        moderatorSocket.on('poll:results', displayLiveResultsOfPoll);
     });
 </script>
 </body>

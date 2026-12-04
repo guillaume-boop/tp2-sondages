@@ -38,6 +38,7 @@ const MODERATOR_TOKEN = process.env.MODERATOR_TOKEN;
 const httpServer = app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
 
 const io = new Server(httpServer, { cors: { origin: "*" } });
+const moderatorNamespace = io.of("/moderator");
 
 const connectedParticipantsBySocketId = new Map<string, Participant>();
 
@@ -59,6 +60,11 @@ const getVoteCountPerChoiceOfPoll = (poll: Poll) => poll.choices.map((choice) =>
 const hasPseudoAlreadyVotedInPoll = (pseudo: string, poll: Poll) => allVotes.some((vote) => vote.pollId === poll.id && vote.pseudo === pseudo);
 
 const buildPollWithCurrentVoteCounts = (poll: Poll) => ({ poll, voteCountPerChoice: getVoteCountPerChoiceOfPoll(poll) });
+
+const sendCurrentVoteCountsToRoomAndModerators = (poll: Poll) => {
+    io.to(poll.room).emit("poll:results", buildPollWithCurrentVoteCounts(poll));
+    moderatorNamespace.emit("poll:results", buildPollWithCurrentVoteCounts(poll));
+};
 
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
@@ -106,6 +112,7 @@ io.on("connection", (socket) => {
         if (hasPseudoAlreadyVotedInPoll(votingParticipant.pseudo, pollToVoteIn)) return replyToParticipant({ ok: false, error: "Vous avez déjà voté" });
         allVotes.push({ pollId: pollToVoteIn.id, pseudo: votingParticipant.pseudo, choice });
         replyToParticipant({ ok: true });
+        sendCurrentVoteCountsToRoomAndModerators(pollToVoteIn);
     });
 
     socket.on("disconnect", () => {
@@ -116,8 +123,6 @@ io.on("connection", (socket) => {
         sendPresentPseudosToEveryoneInRoom(disconnectedParticipant.room);
     });
 });
-
-const moderatorNamespace = io.of("/moderator");
 
 // Check token
 moderatorNamespace.use((socket, next) => {

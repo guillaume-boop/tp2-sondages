@@ -100,6 +100,7 @@
         participantSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; pseudoLoginForm.hidden = false; conferenceRoomsSection.hidden = true; });
         participantSocket.on('room:participants', displayPresentPseudos);
         participantSocket.on('poll:opened', (pollWithVoteCounts) => { voteResultText.textContent = ''; displayPollWithVoteCounts('Sondage en cours', pollWithVoteCounts); });
+        participantSocket.on('poll:results', (pollWithVoteCounts) => displayPollWithVoteCounts('Sondage en cours', pollWithVoteCounts));
         participantSocket.on('poll:closed', (pollWithVoteCounts) => displayPollWithVoteCounts('Résultats finaux', pollWithVoteCounts));
     });
 </script>
