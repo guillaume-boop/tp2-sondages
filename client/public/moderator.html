@@ -12,23 +12,57 @@
         <button type="submit">Se connecter</button>
     </form>
 
+    <div id="pollManagementSection" hidden>
+        <h2>Ouvrir un sondage</h2>
+        <form id="pollOpenForm">
+            <select id="pollRoomSelect">
+                <option value="room1">Salle 1</option>
+                <option value="room2">Salle 2</option>
+                <option value="room3">Salle 3</option>
+            </select>
+            <input id="pollQuestionInput" placeholder="question" autocomplete="off">
+            <input class="pollChoiceInput" placeholder="choix 1" autocomplete="off">
+            <input class="pollChoiceInput" placeholder="choix 2" autocomplete="off">
+            <input class="pollChoiceInput" placeholder="choix 3" autocomplete="off">
+            <input class="pollChoiceInput" placeholder="choix 4" autocomplete="off">
+            <button type="submit">Ouvrir</button>
+        </form>
+        <p id="pollOpenResultText"></p>
+    </div>
+
 <script src="http://localhost:4000/socket.io/socket.io.js"></script>
 <script>
     const SOCKET_SERVER_URL = 'http://localhost:4000';
     const connectionStatusText = document.getElementById('connectionStatusText');
     const moderatorLoginForm = document.getElementById('moderatorLoginForm');
     const moderatorTokenInput = document.getElementById('moderatorTokenInput');
+    const pollManagementSection = document.getElementById('pollManagementSection');
+    const pollOpenForm = document.getElementById('pollOpenForm');
+    const pollRoomSelect = document.getElementById('pollRoomSelect');
+    const pollQuestionInput = document.getElementById('pollQuestionInput');
+    const pollChoiceInputs = document.querySelectorAll('.pollChoiceInput');
+    const pollOpenResultText = document.getElementById('pollOpenResultText');
 
     let moderatorSocket = null;
+
+    pollOpenForm.addEventListener('submit', (submitEvent) => {
+        submitEvent.preventDefault();
+        const filledChoices = [...pollChoiceInputs].map((pollChoiceInput) => pollChoiceInput.value).filter((choice) => choice.trim() !== '');
+        const pollOpenRequest = { room: pollRoomSelect.value, question: pollQuestionInput.value, choices: filledChoices };
+        moderatorSocket?.emit('poll:open', pollOpenRequest, (pollOpenResponse) => {
+            if (!pollOpenResponse.ok) { pollOpenResultText.textContent = `refusé : ${pollOpenResponse.error}`; return; }
+            pollOpenResultText.textContent = `sondage ouvert dans ${pollRoomSelect.selectedOptions[0].textContent} : ${pollOpenResponse.poll.question}`;
+        });
+    });
 
     moderatorLoginForm.addEventListener('submit', (submitEvent) => {
         submitEvent.preventDefault();
         moderatorSocket?.disconnect();
         moderatorSocket = io(`${SOCKET_SERVER_URL}/moderator`, { auth: { token: moderatorTokenInput.value } });
-        moderatorSocket.on('connect', () => { connectionStatusText.textContent = 'connecté'; moderatorLoginForm.hidden = true; });
-        moderatorSocket.on('disconnect', () => { connectionStatusText.textContent = 'déconnecté'; moderatorLoginForm.hidden = false; });
+        moderatorSocket.on('connect', () => { connectionStatusText.textContent = 'connecté'; moderatorLoginForm.hidden = true; pollManagementSection.hidden = false; });
+        moderatorSocket.on('disconnect', () => { connectionStatusText.textContent = 'déconnecté'; moderatorLoginForm.hidden = false; pollManagementSection.hidden = true; });
         // Middleware check
-        moderatorSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; moderatorLoginForm.hidden = false; });
+        moderatorSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; moderatorLoginForm.hidden = false; pollManagementSection.hidden = true; });
     });
 </script>
 </body>

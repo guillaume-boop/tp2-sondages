@@ -22,6 +22,8 @@ type Vote = {
 
 type RoomJoinResponseSentToParticipant = { ok: true; room: string } | { ok: false; error: string };
 
+type PollOpenResponseSentToModerator = { ok: true; poll: Poll } | { ok: false; error: string };
+
 const AVAILABLE_CONFERENCE_ROOMS = ["room1", "room2", "room3"];
 
 const app = express();
@@ -40,6 +42,15 @@ const isPseudoAlreadyTakenByConnectedParticipant = (pseudoToCheck: string) => [.
 const getPseudosOfParticipantsPresentInRoom = (room: string) => [...connectedParticipantsBySocketId.values()].filter((connectedParticipant) => connectedParticipant.room === room).map((connectedParticipant) => connectedParticipant.pseudo);
 
 const sendPresentPseudosToEveryoneInRoom = (room: string) => io.to(room).emit("room:participants", getPseudosOfParticipantsPresentInRoom(room));
+
+const allPolls: Poll[] = [];
+let nextPollId = 1;
+
+const findOpenPollInRoom = (room: string) => allPolls.find((poll) => poll.room === room && poll.open);
+
+const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+
+const isListOfNonEmptyStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item: unknown) => isNonEmptyString(item));
 
 // Check pseudo
 io.use((socket, next) => {
@@ -88,5 +99,18 @@ moderatorNamespace.use((socket, next) => {
 
 moderatorNamespace.on("connection", (socket) => {
     console.log("Moderator connected:", socket.id);
+
+    socket.on("poll:open", (pollOpenRequest: unknown, replyToModerator: (response: PollOpenResponseSentToModerator) => void) => {
+        if (typeof replyToModerator !== "function") return;
+        const { room, question, choices } = (pollOpenRequest ?? {}) as { room?: unknown; question?: unknown; choices?: unknown };
+        if (typeof room !== "string" || !AVAILABLE_CONFERENCE_ROOMS.includes(room)) return replyToModerator({ ok: false, error: "Salle inconnue" });
+        if (!isNonEmptyString(question)) return replyToModerator({ ok: false, error: "Question manquante ou vide" });
+        if (!isListOfNonEmptyStrings(choices) || choices.length < 2 || choices.length > 4) return replyToModerator({ ok: false, error: "Il faut entre 2 et 4 choix non vides" });
+        const trimmedChoices = choices.map((choice) => choice.trim());
+        if (findOpenPollInRoom(room)) return replyToModerator({ ok: false, error: "Un sondage est déjà ouvert dans cette salle" });
+        const openedPoll: Poll = { id: nextPollId++, room, question: question.trim(), choices: trimmedChoices, open: true };
+        allPolls.push(openedPoll);
+        replyToModerator({ ok: true, poll: openedPoll });
+    });
     socket.on("disconnect", () => console.log("Moderator disconnected:", socket.id));
 });
