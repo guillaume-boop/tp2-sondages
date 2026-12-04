@@ -56,8 +56,8 @@
         pollResultsList.textContent = '';
     };
 
-    const displayFinalPollResults = ({ poll, voteCountPerChoice }) => {
-        pollQuestionText.textContent = `Résultats finaux : ${poll.question}`;
+    const displayPollWithVoteCounts = (pollStatusLabel, { poll, voteCountPerChoice }) => {
+        pollQuestionText.textContent = `${pollStatusLabel} : ${poll.question}`;
         pollResultsList.textContent = '';
         voteCountPerChoice.forEach(({ choice, voteCount }) => {
             const pollResultListItem = document.createElement('li');
@@ -84,7 +84,8 @@
         // Middleware check
         participantSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; pseudoLoginForm.hidden = false; conferenceRoomsSection.hidden = true; });
         participantSocket.on('room:participants', displayPresentPseudos);
-        participantSocket.on('poll:closed', displayFinalPollResults);
+        participantSocket.on('poll:opened', (pollWithVoteCounts) => displayPollWithVoteCounts('Sondage en cours', pollWithVoteCounts));
+        participantSocket.on('poll:closed', (pollWithVoteCounts) => displayPollWithVoteCounts('Résultats finaux', pollWithVoteCounts));
     });
 </script>
 </body>

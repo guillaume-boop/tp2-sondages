@@ -54,6 +54,8 @@ const allVotes: Vote[] = [];
 
 const getVoteCountPerChoiceOfPoll = (poll: Poll) => poll.choices.map((choice) => ({ choice, voteCount: allVotes.filter((vote) => vote.pollId === poll.id && vote.choice === choice).length }));
 
+const buildPollWithCurrentVoteCounts = (poll: Poll) => ({ poll, voteCountPerChoice: getVoteCountPerChoiceOfPoll(poll) });
+
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 const isListOfNonEmptyStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item: unknown) => isNonEmptyString(item));
@@ -80,6 +82,8 @@ io.on("connection", (socket) => {
         socket.join(requestedRoom);
         replyToParticipant({ ok: true, room: requestedRoom });
         sendPresentPseudosToEveryoneInRoom(requestedRoom);
+        const openPollInRequestedRoom = findOpenPollInRoom(requestedRoom);
+        if (openPollInRequestedRoom) socket.emit("poll:opened", buildPollWithCurrentVoteCounts(openPollInRequestedRoom));
         if (previousRoom === null || previousRoom === requestedRoom) return;
         socket.leave(previousRoom);
         sendPresentPseudosToEveryoneInRoom(previousRoom);
@@ -117,6 +121,7 @@ moderatorNamespace.on("connection", (socket) => {
         const openedPoll: Poll = { id: nextPollId++, room, question: question.trim(), choices: trimmedChoices, open: true };
         allPolls.push(openedPoll);
         replyToModerator({ ok: true, poll: openedPoll });
+        io.to(room).emit("poll:opened", buildPollWithCurrentVoteCounts(openedPoll));
     });
 
     socket.on("poll:close", (room: unknown, replyToModerator: (response: PollCloseResponseSentToModerator) => void) => {
@@ -126,7 +131,7 @@ moderatorNamespace.on("connection", (socket) => {
         if (!pollToClose) return replyToModerator({ ok: false, error: "Aucun sondage ouvert dans cette salle" });
         pollToClose.open = false;
         replyToModerator({ ok: true });
-        io.to(room).emit("poll:closed", { poll: pollToClose, voteCountPerChoice: getVoteCountPerChoiceOfPoll(pollToClose) });
+        io.to(room).emit("poll:closed", buildPollWithCurrentVoteCounts(pollToClose));
     });
 
     socket.on("disconnect", () => console.log("Moderator disconnected:", socket.id));
