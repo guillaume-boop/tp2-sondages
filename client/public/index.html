@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>Sondages - participant</title>
+</head>
+<body>
+    <h1>Sondages <small id="status">non connecté</small></h1>
+
+    <form id="login">
+        <input id="pseudo" placeholder="pseudo" autocomplete="off">
+        <button type="submit">Se connecter</button>
+    </form>
+
+<script src="http://localhost:4000/socket.io/socket.io.js"></script>
+<script>
+    const SERVER_URL = 'http://localhost:4000';
+    const status = document.getElementById('status');
+    const loginForm = document.getElementById('login');
+    const pseudoInput = document.getElementById('pseudo');
+
+    let socket = null;
+
+    loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        // Nouvel essai : on ferme l'ancien socket s'il existe.
+        socket?.disconnect();
+        socket = io(SERVER_URL, { auth: { pseudo: pseudoInput.value } });
+        socket.on('connect', () => { status.textContent = `connecté (${pseudoInput.value.trim()})`; loginForm.hidden = true; });
+        socket.on('disconnect', () => { status.textContent = 'déconnecté'; loginForm.hidden = false; });
+        // Refus du middleware : err.message = la raison.
+        socket.on('connect_error', (err) => { status.textContent = `refusé : ${err.message}`; loginForm.hidden = false; });
+    });
+</script>
+</body>
+</html>
