@@ -27,6 +27,7 @@ const AVAILABLE_CONFERENCE_ROOMS = ["room1", "room2", "room3"];
 const app = express();
 
 const PORT = Number(process.env.PORT) || 4000;
+const MODERATOR_TOKEN = process.env.MODERATOR_TOKEN;
 
 const httpServer = app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
 
@@ -40,7 +41,7 @@ const getPseudosOfParticipantsPresentInRoom = (room: string) => [...connectedPar
 
 const sendPresentPseudosToEveryoneInRoom = (room: string) => io.to(room).emit("room:participants", getPseudosOfParticipantsPresentInRoom(room));
 
-// F1 : pseudo refusé si absent, vide ou déjà pris
+// Check pseudo
 io.use((socket, next) => {
     const pseudoSentAtConnection: unknown = socket.handshake.auth.pseudo;
     if (typeof pseudoSentAtConnection !== "string" || pseudoSentAtConnection.trim() === "") return next(new Error("Pseudo manquant ou vide"));
@@ -52,8 +53,6 @@ io.on("connection", (socket) => {
     const connectedPseudo = String(socket.handshake.auth.pseudo).trim();
     connectedParticipantsBySocketId.set(socket.id, { pseudo: connectedPseudo, room: null });
     console.log("Connected:", connectedPseudo);
-
-    // F2 : le serveur quitte l'ancienne salle avant de rejoindre la nouvelle
     socket.on("room:join", (requestedRoom: unknown, replyToParticipant: (response: RoomJoinResponseSentToParticipant) => void) => {
         if (typeof replyToParticipant !== "function") return;
         const connectedParticipant = connectedParticipantsBySocketId.get(socket.id);
@@ -76,4 +75,18 @@ io.on("connection", (socket) => {
         if (!disconnectedParticipant || disconnectedParticipant.room === null) return;
         sendPresentPseudosToEveryoneInRoom(disconnectedParticipant.room);
     });
+});
+
+const moderatorNamespace = io.of("/moderator");
+
+// Check token
+moderatorNamespace.use((socket, next) => {
+    const tokenSentAtConnection: unknown = socket.handshake.auth.token;
+    if (typeof tokenSentAtConnection !== "string" || tokenSentAtConnection !== MODERATOR_TOKEN) return next(new Error("Token animateur invalide"));
+    next();
+});
+
+moderatorNamespace.on("connection", (socket) => {
+    console.log("Moderator connected:", socket.id);
+    socket.on("disconnect", () => console.log("Moderator disconnected:", socket.id));
 });

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <title>Sondages - animateur</title>
+</head>
+<body>
+    <h1>Espace animateur <small id="connectionStatusText">non connecté</small></h1>
+
+    <form id="moderatorLoginForm">
+        <input id="moderatorTokenInput" type="password" placeholder="token animateur" autocomplete="off">
+        <button type="submit">Se connecter</button>
+    </form>
+
+<script src="http://localhost:4000/socket.io/socket.io.js"></script>
+<script>
+    const SOCKET_SERVER_URL = 'http://localhost:4000';
+    const connectionStatusText = document.getElementById('connectionStatusText');
+    const moderatorLoginForm = document.getElementById('moderatorLoginForm');
+    const moderatorTokenInput = document.getElementById('moderatorTokenInput');
+
+    let moderatorSocket = null;
+
+    moderatorLoginForm.addEventListener('submit', (submitEvent) => {
+        submitEvent.preventDefault();
+        moderatorSocket?.disconnect();
+        moderatorSocket = io(`${SOCKET_SERVER_URL}/moderator`, { auth: { token: moderatorTokenInput.value } });
+        moderatorSocket.on('connect', () => { connectionStatusText.textContent = 'connecté'; moderatorLoginForm.hidden = true; });
+        moderatorSocket.on('disconnect', () => { connectionStatusText.textContent = 'déconnecté'; moderatorLoginForm.hidden = false; });
+        // Middleware check
+        moderatorSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; moderatorLoginForm.hidden = false; });
+    });
+</script>
+</body>
+</html>

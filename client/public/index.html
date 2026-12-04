@@ -59,7 +59,7 @@
         participantSocket = io(SOCKET_SERVER_URL, { auth: { pseudo: pseudoInput.value } });
         participantSocket.on('connect', () => { connectionStatusText.textContent = `connecté (${pseudoInput.value.trim()})`; pseudoLoginForm.hidden = true; conferenceRoomsSection.hidden = false; currentRoomText.textContent = 'aucune'; displayPresentPseudos([]); });
         participantSocket.on('disconnect', () => { connectionStatusText.textContent = 'déconnecté'; pseudoLoginForm.hidden = false; conferenceRoomsSection.hidden = true; });
-        // Refus du middleware : la raison est dans connectionError.message
+        // Middleware check
         participantSocket.on('connect_error', (connectionError) => { connectionStatusText.textContent = `refusé : ${connectionError.message}`; pseudoLoginForm.hidden = false; conferenceRoomsSection.hidden = true; });
         participantSocket.on('room:participants', displayPresentPseudos);
     });
